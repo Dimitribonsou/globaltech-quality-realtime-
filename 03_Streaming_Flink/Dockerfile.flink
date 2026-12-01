@@ -1,0 +1,17 @@
+# Image Flink des TP : Flink 1.20 + connecteur Kafka SQL
+FROM flink:1.20.1
+
+# Connecteur Kafka pour Flink SQL (absent de la distribution de base)
+RUN wget -q -P /opt/flink/lib \
+    https://repo1.maven.org/maven2/org/apache/flink/flink-sql-connector-kafka/3.3.0-1.20/flink-sql-connector-kafka-3.3.0-1.20.jar \
+ && ls /opt/flink/lib/flink-sql-connector-kafka-3.3.0-1.20.jar
+
+# Reporter Prometheus (TP5, partie D) : activé s'il n'est pas déjà dans plugins/
+RUN if [ ! -d /opt/flink/plugins/metrics-prometheus ]; then \
+      mkdir -p /opt/flink/plugins/metrics-prometheus && \
+      cp /opt/flink/opt/flink-metrics-prometheus-*.jar /opt/flink/plugins/metrics-prometheus/ 2>/dev/null || true; \
+    fi
+
+# Dossier partagé pour les checkpoints et savepoints (volume flink-data)
+RUN mkdir -p /flink-data/checkpoints /flink-data/savepoints \
+ && chown -R flink:flink /flink-data

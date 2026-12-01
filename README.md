@@ -188,6 +188,7 @@ Les fichiers CSV du périmètre **Groupe 5 — Qualité & Réclamations** sont v
 * **OS :** Windows 10/11 (avec WSL2 activé) ou Linux / macOS.
 * **Docker Desktop :** Actif avec au moins **8 Go de RAM** et **4 vCPU** alloués (*Settings > Resources*).
 * **Python 3.11 :** Obligatoire pour garantir la disponibilité des binaires précompilés (`apache-flink==1.18.1` et `pyspark==3.5.1`).
+* **uv :** Gestionnaire Python utilisé pour créer l'environnement et installer les dépendances.
 * **OpenJDK 11 :** Installé et référencé dans la variable d'environnement `JAVA_HOME`.
 
 ### Étape 1 : Cloner le dépôt et installer l'environnement Python 3.11
@@ -198,13 +199,12 @@ Sur **Windows (PowerShell)** :
 git clone <URL_DU_DEPOT_GITHUB>
 cd globaltech-quality-realtime
 
-# Création et activation de l'environnement virtuel en Python 3.11
-py -3.11 -m venv .venv
+# Création et activation de l'environnement virtuel Python 3.11 avec uv
+uv venv --python 3.11 .venv
 .\.venv\Scripts\Activate.ps1
 
-# Installation des dépendances
-python -m pip install --upgrade pip setuptools wheel
-pip install -r requirements.txt
+# Installation des dépendances déclarées et de leurs dépendances
+uv pip install -r requirements.txt
 
 ```
 
@@ -214,13 +214,14 @@ Sur **Linux / macOS (Bash)** :
 git clone <URL_DU_DEPOT_GITHUB>
 cd globaltech-quality-realtime
 
-python3.11 -m venv .venv
+uv venv --python 3.11 .venv
 source .venv/bin/activate
 
-python -m pip install --upgrade pip setuptools wheel
-pip install -r requirements.txt
+uv pip install -r requirements.txt
 
 ```
+
+Si un environnement `.venv` existe déjà, le recréer avec `uv venv --clear --python 3.11 .venv`.
 
 ### Étape 2 : Construire et démarrer l'infrastructure Docker
 
