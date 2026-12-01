@@ -143,7 +143,7 @@ services:
   # 4. TRAITEMENT BATCH (APACHE SPARK)
   # ==========================================
   spark-master:
-    image: bitnami/spark:3.5.1
+    image: bitnamilegacy/spark:3.5.1
     container_name: gt-spark-master
     ports:
       - "8083:8080"
@@ -155,7 +155,7 @@ services:
       - SPARK_MODE=master
 
   spark-worker:
-    image: bitnami/spark:3.5.1
+    image: bitnamilegacy/spark:3.5.1
     container_name: gt-spark-worker
     depends_on: [spark-master]
     ports:
@@ -183,6 +183,16 @@ services:
       POSTGRES_DB: quality_serving
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
+  adminer:
+    image: adminer
+    container_name: gt-adminer
+    ports:
+      - "8090:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres-serving
+    depends_on:
+      - postgres-serving
 
 volumes:
   flink-checkpoints:
