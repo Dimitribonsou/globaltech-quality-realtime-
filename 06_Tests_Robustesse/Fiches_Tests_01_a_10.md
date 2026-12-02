@@ -138,16 +138,16 @@ L'environnement de test repose sur une architecture modulaire conçue pour décl
 
 ### Test 09 : Le problème des petits fichiers
 
-| Rubrique | Détails |
+| Rubrique | À compléter |
 | :--- | :--- |
-| **Test n° et nom** | Test 09 — Le problème des petits fichiers |
-| **Responsable dans l'équipe** | Ingénieur Streaming & Tests (avec support Ingénieur Data Lake) |
-| **Comment le déclencher** | `python 06_Tests_Robustesse/scripts_tests/test09_petits_fichiers.py` *(exécute `make_small_files.py` puis compaction)* |
-| **Résultat attendu** | Accélération significative des requêtes après fusion des micro-fichiers en blocs Parquet optimisés. |
-| **Résultat obtenu** | *(À compléter : nombre de fichiers et temps de lecture en ms avant vs après)* |
-| **Preuves** | Capture HDFS NameNode (`:9870`) montrant la réduction du nombre de fichiers + chronométrage console. |
-| **Correction apportée** | *(Exécution périodique de `compaction_small_files.py` avec `coalesce()` et compression Snappy)* |
-| **Explication en mots métier** | Enregistrer des milliers de minuscules fichiers ralentit fortement les recherches ; en les regroupant automatiquement en dossiers compacts chaque nuit, les analyses historiques deviennent beaucoup plus rapides et moins coûteuses. |
+| **Test n° et nom** | Test 9 : le problème des petits fichiers |
+| **Responsable dans l'équipe** | Ingénieur Data Lake et Batch & Ingénieur Streaming |
+| **Comment le déclencher (commande, script, paramètre)** | `python 06_Tests_Robustesse/scripts_tests/test09_petits_fichiers.py` (lance `04_DataLake_Spark/compaction_small_files.py` dans le conteneur Spark). Paramètre : `--lignes 5` (lignes par petit fichier). |
+| **Résultat attendu (critère de réussite)** | Après compaction, le nombre de fichiers diminue fortement et la même requête est au moins 5 fois plus rapide, sans perte de données (6 005 réclamations avant et après). |
+| **Résultat obtenu** | Avant : 1 201 fichiers CSV (493 Ko), requête « réclamations par langue » en 16 953 ms. Après : 1 fichier Parquet (129 Ko), requête en 569 ms, soit 30 fois plus rapide. Compaction : 17 s. Critère atteint. |
+| **Preuves (captures, mesures, logs)** | ![Test 9 - console](preuves/test09_console.png) |
+| **Correction apportée si le premier essai a échoué** | Le premier essai montre le problème (17 s pour une requête simple). Correction : regroupement en un fichier Parquet compressé Snappy avec `compaction_small_files.py`, à planifier chaque nuit sur la zone Bronze. |
+| **Explication en mots métier (2 phrases maximum)** | Ranger l'historique en milliers de minuscules fichiers obligeait le système à les ouvrir un par un : une recherche prenait 17 secondes. En les regroupant chaque nuit en un seul fichier compact, la même recherche prend une demi-seconde, et le stockage est presque 4 fois plus léger. |
 
 ---
 
