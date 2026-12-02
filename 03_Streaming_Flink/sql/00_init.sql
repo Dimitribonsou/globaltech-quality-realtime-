@@ -1,0 +1,2 @@
+-- Initialisation GlobalTech Quality Realtime
+-- Les paramètres de session seront définis séparément.

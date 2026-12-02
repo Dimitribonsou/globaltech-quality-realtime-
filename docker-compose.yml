@@ -1,121 +1,184 @@
-version: '3.8'
+# Kit TP Kafka & Flink - 3iL - 2026-2027
+# Cluster Kafka 3 brokers (mode KRaft) + Kafka UI
+# Profil "flink"      : JobManager + TaskManager (Flink 1.20 + connecteur Kafka)
+# Profil "monitoring" : Prometheus + Grafana + kafka-exporter
+#
+# Démarrage :
+#   docker compose up -d kafka1 kafka2 kafka3 kafka-ui
+#   docker compose --profile flink up -d --build
+#   docker compose --profile monitoring up -d
+
+x-kafka-common: &kafka-common
+  image: apache/kafka:3.9.0
+  environment: &kafka-env
+    CLUSTER_ID: "15tn9B8xQlW9_71j8CXGHA"
+    KAFKA_PROCESS_ROLES: "broker,controller"
+    KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka1:9093,2@kafka2:9093,3@kafka3:9093"
+    KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+    KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+    KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT"
+    KAFKA_LOG_DIRS: "/tmp/kraft-combined-logs"
+    # Création automatique des topics désactivée (TP0, Q3)
+    KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+    KAFKA_MIN_INSYNC_REPLICAS: "2"
+    KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "3"
+    KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "3"
+    KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "2"
+    # Durée max d'une transaction : 1 h, pour le sink exactly-once de Flink (TP4, partie E)
+    KAFKA_TRANSACTION_MAX_TIMEOUT_MS: "3600000"
+    KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+    # Mémoire limitée pour tourner sur un ordinateur portable
+    KAFKA_HEAP_OPTS: "-Xmx512m -Xms512m"
 
 services:
-  # ==========================================
-  # 1. COORDINATION & INGESTION (KAFKA)
-  # ==========================================
-  zookeeper:
-    image: confluentinc/cp-zookeeper:7.6.0
-    container_name: gt-zookeeper
-    environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-    ports:
-      - "2181:2181"
 
-  kafka-1:
-    image: confluentinc/cp-kafka:7.6.0
+  kafka1:
+    <<: *kafka-common
     container_name: gt-kafka-1
-    depends_on: [zookeeper]
+    hostname: kafka1
     ports:
-      - "9092:9092"
+      - "19092:19092"
     environment:
-      KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka-1:29092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
-      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
-      KAFKA_MIN_INSYNC_REPLICAS: 2
+      <<: *kafka-env
+      KAFKA_NODE_ID: "1"
+      # INTERNAL : entre conteneurs (kafka1:9092) ; EXTERNAL : depuis votre machine (localhost:19092)
+      KAFKA_LISTENERS: "INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:19092"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka1:9092,EXTERNAL://localhost:19092"
 
-  kafka-2:
-    image: confluentinc/cp-kafka:7.6.0
+  kafka2:
+    <<: *kafka-common
     container_name: gt-kafka-2
-    depends_on: [zookeeper]
+    hostname: kafka2
     ports:
-      - "9093:9093"
+      - "29092:29092"
     environment:
-      KAFKA_BROKER_ID: 2
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9093,PLAINTEXT_INTERNAL://kafka-2:29093
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
-      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
-      KAFKA_MIN_INSYNC_REPLICAS: 2
+      <<: *kafka-env
+      KAFKA_NODE_ID: "2"
+      KAFKA_LISTENERS: "INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:29092"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka2:9092,EXTERNAL://localhost:29092"
 
-  kafka-3:
-    image: confluentinc/cp-kafka:7.6.0
+  kafka3:
+    <<: *kafka-common
     container_name: gt-kafka-3
-    depends_on: [zookeeper]
+    hostname: kafka3
     ports:
-      - "9094:9094"
+      - "39092:39092"
     environment:
-      KAFKA_BROKER_ID: 3
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9094,PLAINTEXT_INTERNAL://kafka-3:29094
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
-      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
-      KAFKA_MIN_INSYNC_REPLICAS: 2
-
-  schema-registry:
-    image: confluentinc/cp-schema-registry:7.6.0
-    container_name: gt-schema-registry
-    depends_on: [kafka-1, kafka-2, kafka-3]
-    ports:
-      - "8081:8081"
-    environment:
-      SCHEMA_REGISTRY_HOST_NAME: schema-registry
-      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka-1:29092
+      <<: *kafka-env
+      KAFKA_NODE_ID: "3"
+      KAFKA_LISTENERS: "INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:39092"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka3:9092,EXTERNAL://localhost:39092"
 
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: gt-kafka-ui
-    depends_on: [kafka-1, kafka-2, kafka-3, schema-registry]
     ports:
       - "8080:8080"
     environment:
-      KAFKA_CLUSTERS_0_NAME: GlobalTech-Cluster
-      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:29092,kafka-2:29093,kafka-3:29094
-      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
+      KAFKA_CLUSTERS_0_NAME: "quality-realtime"
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: "kafka1:9092,kafka2:9092,kafka3:9092"
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
 
-  # ==========================================
-  # 2. TRAITEMENT STREAMING & IA (FLINK)
-  # ==========================================
-  flink-jobmanager:
-    image: flink:1.18.1-scala_2.12-java11
-    container_name: gt-flink-jobmanager
-    ports:
-      - "8082:8081"
+  # ---------------------------------------------------------------- Flink
+  jobmanager:
+    profiles: ["flink"]
+    build:
+      context: ./03_Streaming_Flink
+      dockerfile: Dockerfile.flink
+    image: quality-realtime-flink:1.20
+    hostname: jobmanager
     command: jobmanager
-    volumes:
-      - ./03_Streaming_Flink:/opt/flink/usrlib
-      - ./08_Dataset:/dataset
-      - flink-checkpoints:/tmp/flink-checkpoints
+    ports:
+      - "8081:8081"
     environment:
-      - |
-        FLINK_PROPERTIES=
-        jobmanager.rpc.address: flink-jobmanager
-        state.backend: rocksdb
-        state.checkpoints.dir: file:///tmp/flink-checkpoints
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        jobmanager.memory.process.size: 1024m
+        parallelism.default: 2
+        state.checkpoints.dir: file:///flink-data/checkpoints
+        state.savepoints.dir: file:///flink-data/savepoints
+        metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+        metrics.reporter.prom.port: 9249
+    volumes:
+      - flink-data:/flink-data
+      - ./03_Streaming_Flink/sql:/opt/sql:ro
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
 
-  flink-taskmanager:
-    image: flink:1.18.1-scala_2.12-java11
-    container_name: gt-flink-taskmanager
-    depends_on: [flink-jobmanager]
+  taskmanager:
+    profiles: ["flink"]
+    build:
+      context: ./03_Streaming_Flink
+      dockerfile: Dockerfile.flink
+    image: quality-realtime-flink:1.20
+    hostname: taskmanager
     command: taskmanager
-    volumes:
-      - ./03_Streaming_Flink:/opt/flink/usrlib
-      - ./08_Dataset:/dataset
-      - flink-checkpoints:/tmp/flink-checkpoints
     environment:
-      - |
-        FLINK_PROPERTIES=
-        jobmanager.rpc.address: flink-jobmanager
-        taskmanager.numberOfTaskSlots: 4
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        taskmanager.numberOfTaskSlots: 8
+        taskmanager.memory.process.size: 2048m
+        parallelism.default: 2
+        state.checkpoints.dir: file:///flink-data/checkpoints
+        state.savepoints.dir: file:///flink-data/savepoints
+        metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+        metrics.reporter.prom.port: 9249
+    volumes:
+      - flink-data:/flink-data
+    depends_on:
+      - jobmanager
 
-  # ==========================================
-  # 3. DATA LAKE (HADOOP HDFS)
-  # ==========================================
+  # ----------------------------------------------------------- Supervision
+  kafka-exporter:
+    profiles: ["monitoring"]
+    image: danielqsj/kafka-exporter:v1.7.0
+    command:
+      - "--kafka.server=kafka1:9092"
+      - "--kafka.server=kafka2:9092"
+      - "--kafka.server=kafka3:9092"
+    ports:
+      - "9308:9308"
+    depends_on:
+      - kafka1
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v2.53.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:11.1.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: "admin"
+      GF_SECURITY_ADMIN_PASSWORD: "admin"
+    depends_on:
+      - prometheus
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres-quality-realtime
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # ------------------------------------------------------------- Data Lake
   namenode:
     image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
     container_name: gt-hdfs-namenode
@@ -126,63 +189,19 @@ services:
       - hadoop_namenode:/hadoop/dfs/name
       - ./08_Dataset:/dataset
     environment:
-      - CLUSTER_NAME=globaltech-datalake
-      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+      CLUSTER_NAME: "globaltech-datalake"
+      CORE_CONF_fs_defaultFS: "hdfs://namenode:9000"
 
   datanode:
     image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
     container_name: gt-hdfs-datanode
-    depends_on: [namenode]
+    depends_on:
+      - namenode
     volumes:
       - hadoop_datanode:/hadoop/dfs/data
     environment:
-      - SERVICE_PRECONDITION=namenode:9870
-      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
-
-  # ==========================================
-  # 4. TRAITEMENT BATCH (APACHE SPARK)
-  # ==========================================
-  spark-master:
-    image: bitnamilegacy/spark:3.5.1
-    container_name: gt-spark-master
-    ports:
-      - "8083:8080"
-      - "7077:7077"
-    volumes:
-      - ./04_DataLake_Spark:/opt/spark-apps
-      - ./08_Dataset:/dataset
-    environment:
-      - SPARK_MODE=master
-
-  spark-worker:
-    image: bitnamilegacy/spark:3.5.1
-    container_name: gt-spark-worker
-    depends_on: [spark-master]
-    ports:
-      - "8084:8081"
-    volumes:
-      - ./04_DataLake_Spark:/opt/spark-apps
-      - ./08_Dataset:/dataset
-    environment:
-      - SPARK_MODE=worker
-      - SPARK_MASTER_URL=spark://spark-master:7077
-      - SPARK_WORKER_MEMORY=2G
-      - SPARK_WORKER_CORES=2
-
-  # ==========================================
-  # 5. SERVING LAYER POUR POWER BI (POSTGRESQL)
-  # ==========================================
-  postgres-serving:
-    image: postgres:15-alpine
-    container_name: gt-postgres-bi
-    ports:
-      - "5432:5432"
-    environment:
-      POSTGRES_USER: globaltech_bi
-      POSTGRES_PASSWORD: globaltech_password
-      POSTGRES_DB: quality_serving
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+      SERVICE_PRECONDITION: "namenode:9870"
+      CORE_CONF_fs_defaultFS: "hdfs://namenode:9000"
 
   adminer:
     image: adminer
@@ -195,7 +214,7 @@ services:
       - postgres-serving
 
 volumes:
-  flink-checkpoints:
+  flink-data:
+  postgres_data:
   hadoop_namenode:
   hadoop_datanode:
-  postgres_data:
