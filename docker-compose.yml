@@ -203,6 +203,16 @@ services:
       SERVICE_PRECONDITION: "namenode:9870"
       CORE_CONF_fs_defaultFS: "hdfs://namenode:9000"
 
+  adminer:
+    image: adminer
+    container_name: gt-adminer
+    ports:
+      - "8090:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres-serving
+    depends_on:
+      - postgres-serving
+
 volumes:
   flink-data:
   postgres_data:

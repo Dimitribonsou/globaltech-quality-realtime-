@@ -138,31 +138,31 @@ L'environnement de test repose sur une architecture modulaire conçue pour décl
 
 ### Test 09 : Le problème des petits fichiers
 
-| Rubrique | Détails |
+| Rubrique | À compléter |
 | :--- | :--- |
-| **Test n° et nom** | Test 09 — Le problème des petits fichiers |
-| **Responsable dans l'équipe** | Ingénieur Streaming & Tests (avec support Ingénieur Data Lake) |
-| **Comment le déclencher** | `python 06_Tests_Robustesse/scripts_tests/test09_petits_fichiers.py` *(exécute `make_small_files.py` puis compaction)* |
-| **Résultat attendu** | Accélération significative des requêtes après fusion des micro-fichiers en blocs Parquet optimisés. |
-| **Résultat obtenu** | *(À compléter : nombre de fichiers et temps de lecture en ms avant vs après)* |
-| **Preuves** | Capture HDFS NameNode (`:9870`) montrant la réduction du nombre de fichiers + chronométrage console. |
-| **Correction apportée** | *(Exécution périodique de `compaction_small_files.py` avec `coalesce()` et compression Snappy)* |
-| **Explication en mots métier** | Enregistrer des milliers de minuscules fichiers ralentit fortement les recherches ; en les regroupant automatiquement en dossiers compacts chaque nuit, les analyses historiques deviennent beaucoup plus rapides et moins coûteuses. |
+| **Test n° et nom** | Test 9 : le problème des petits fichiers |
+| **Responsable dans l'équipe** | Ingénieur Data Lake et Batch & Ingénieur Streaming |
+| **Comment le déclencher** | `python 06_Tests_Robustesse/scripts_tests/test09_petits_fichiers.py` (lance `04_DataLake_Spark/compaction_small_files.py` dans le conteneur Spark). Paramètre : `--lignes 5` (lignes par petit fichier). |
+| **Résultat attendu** | Après compaction, le nombre de fichiers diminue fortement et la même requête est au moins 5 fois plus rapide, sans perte de données (6 005 réclamations avant et après). |
+| **Résultat obtenu** | Avant : 1 201 fichiers CSV (493 Ko), requête « réclamations par langue » en 16 953 ms. Après : 1 fichier Parquet (129 Ko), requête en 569 ms, soit 30 fois plus rapide. Compaction : 17 s. Critère atteint. |
+| **Preuves** | ![Test 9 - console](preuves/test09_console.png) |
+| **Correction apportée si le premier essai a échoué** | Le premier essai montre le problème (17 s pour une requête simple). Correction : regroupement en un fichier Parquet compressé Snappy avec `compaction_small_files.py`, à planifier chaque nuit sur la zone Bronze. |
+| **Explication en mots métier (2 phrases maximum)** | Ranger l'historique en milliers de minuscules fichiers obligeait le système à les ouvrir un par un : une recherche prenait 17 secondes. En les regroupant chaque nuit en un seul fichier compact, la même recherche prend une demi-seconde, et le stockage est presque 4 fois plus léger. |
 
 ---
 
 ### Test 10 : Spark à la diète (Data Skew)
 
-| Rubrique | Détails |
+| Rubrique | À compléter |
 | :--- | :--- |
-| **Test n° et nom** | Test 10 — Spark à la diète |
-| **Responsable dans l'équipe** | Ingénieur Streaming & Tests (avec support Ingénieur Data Lake) |
-| **Comment le déclencher** | `python 06_Tests_Robustesse/scripts_tests/test10_spark_a_la_diete.py` *(concentre 80 % des lignes sur 1 pays)* |
-| **Résultat attendu** | Réduction de la durée du job Spark malgré le fort déséquilibre géographique des données. |
-| **Résultat obtenu** | *(À compléter : durée d'exécution et volume de shuffle avant vs après activation AQE)* |
-| **Preuves** | Capture Spark UI (`:8083`) montrant la répartition équilibrée des tâches après activation d'AQE. |
-| **Correction apportée** | *(Activation de `spark.sql.adaptive.enabled=true` et `spark.sql.adaptive.skewJoin.enabled=true`)* |
-| **Explication en mots métier** | Si une seule usine génère 80 % des alertes d'une journée, le système répartit intelligemment la charge de calcul sur plusieurs serveurs au lieu d'en saturer un seul, évitant tout ralentissement. |
+| **Test n° et nom** | Test 10 : Spark à la diète (données déséquilibrées) |
+| **Responsable dans l'équipe** | Ingénieur Data Lake & Batch (brique 4) |
+| **Comment le déclencher** | `python 06_Tests_Robustesse/scripts_tests/test10_spark_a_la_diete.py` (lance `04_DataLake_Spark/skew_aqe.py` dans le conteneur Spark). Paramètres : `--pays PL --pct 80` (80 % des événements sur la Pologne), `--facteur 300` (volume). |
+| **Résultat attendu (critère de réussite)** | Avec 80 % des données sur un seul pays, l'activation d'AQE détecte la partition déséquilibrée, la découpe et réduit la durée du calcul, avec le même résultat. |
+| **Résultat obtenu** | 1 801 500 événements, dont 80 % sur PL. Sans AQE : 6,41 s. Avec AQE : 4,46 s, soit 1,4 fois plus rapide (30 % de temps en moins). Partition déséquilibrée détectée et découpée (`skew=true` dans le plan d'exécution). Critère atteint. |
+| **Preuves** | ![Test 10 - console](preuves/test10_console.png) |
+| **Correction apportée si le premier essai a échoué** | Le premier essai, sans AQE, montre le problème : un seul cœur traite 80 % des données pendant que l'autre attend. Correction : activation de `spark.sql.adaptive.enabled=true` et `spark.sql.adaptive.skewJoin.enabled=true`. Le gain est limité ici par le worker à 2 cœurs ; il augmente avec plus de cœurs. |
+| **Explication en mots métier (2 phrases maximum)** | Quand un seul pays concentre 80 % des réclamations, une seule machine faisait tout le travail pendant que les autres attendaient. Le système découpe maintenant automatiquement ce gros volume et le répartit, ce qui réduit le temps de calcul d'environ un tiers. |
 
 ---
 
